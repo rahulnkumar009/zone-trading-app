@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Asset Master</title>
+
+<style>
+body { background:#0b0f14; color:#e6edf3; font-family:Arial; margin:0; }
+
+.header {
+  padding:12px 20px;
+  background:#161b22;
+  border-bottom:1px solid #30363d;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.header h2 { margin:0; color:#58a6ff; }
+
+button { background:#1f6feb; color:white; border:none; padding:6px 10px; margin:4px; cursor:pointer; }
+
+.container { padding:20px; }
+
+label { font-size:12px; color:#8b949e; }
+input, textarea, select {
+  width:100%; padding:6px; margin:4px 0 10px 0;
+  background:#161b22; color:#e6edf3; border:1px solid #30363d;
+}
+
+table { width:100%; border-collapse:collapse; margin-top:10px; font-size:12px;}
+th, td { padding:6px; border-bottom:1px solid #30363d; text-align:left;}
+th { cursor:pointer; color:#58a6ff; }
+
+.modal {
+  position:fixed; top:5%; left:50%;
+  transform:translateX(-50%);
+  background:#0d1117;
+  padding:20px;
+  border:1px solid #30363d;
+  display:none;
+  width:500px;
+  max-height:90vh;
+  overflow:auto;
+}
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <h2>📋 Asset Master</h2>
+  <button onclick="goBack()">⬅ Back to Tracker</button>
+</div>
+
+<div class="container">
+
+<button onclick="openAdd()">+ Add Asset</button>
+<button onclick="refreshPrices()">Refresh Prices</button>
+
+<input id="search" placeholder="Search..." onkeyup="filterAssets()">
+
+<table id="assetTable">
+<thead>
+<tr>
+<th onclick="sort('symbol')">Symbol</th>
+<th onclick="sort('name')">Name</th>
+<th onclick="sort('exchange')">Exchange</th>
+<th onclick="sort('type')">Type</th>
+<th onclick="sort('sector')">Sector</th>
+<th onclick="sort('market_cap')">Market Cap</th>
+<th>FII</th>
+<th>DII</th>
+<th>Promoter</th>
+<th>Public</th>
+<th>Price</th>
+<th>Rating</th>
+<th>Tags</th>
+<th>Notes</th>
+<th>Delete</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+</div>
+
+<div id="modal" class="modal">
+<h3 id="title"></h3>
+
+<label>Symbol</label><input id="f_symbol">
+<label>Name</label><input id="f_name">
+
+<label>Exchange</label>
+<select id="f_exchange">
+<option value="NSE">NSE</option>
+<option value="BSE">BSE</option>
+<option value="MCX">MCX</option>
+</select>
+
+<label>Type</label>
+<select id="f_type">
+<option value="Stock">Stock</option>
+<option value="Commodity">Commodity</option>
+</select>
+
+<label>Sector</label><input id="f_sector">
+<label>Market Cap</label><input id="f_market_cap">
+<label>Manual Price</label><input id="f_price">
+
+<label>FII %</label><input id="f_fii">
+<label>DII %</label><input id="f_dii">
+<label>Promoter %</label><input id="f_prom">
+<label>Public %</label><input id="f_pub">
+
+<label>Rating</label><input id="f_rating">
+<label>Tags</label><input id="f_tags">
+<label>Notes</label><textarea id="f_notes"></textarea>
+
+<button onclick="save()">Save</button>
+<button onclick="closeModal()">Close</button>
+</div>
+
+<script>
+let assets=[], editId=null, currentSort='', asc=true;
+
+function goBack(){ window.location.href='/'; }
+
+window.onload=function(){ load(); }
+
+function load(){
+ fetch('/api/assets')
+ .then(r=>r.json())
+ .then(d=>{assets=d;render(d);});
+}
+
+function formatNumber(x){
+ if(!x) return '';
+ return Number(x).toLocaleString('en-IN');
+}
+
+function render(d){
+ let t=document.querySelector('#assetTable tbody'); t.innerHTML='';
+ d.forEach(a=>{
+  t.innerHTML+=`<tr onclick="edit(${a.id})">
+<td>${a.symbol||''}</td>
+<td>${a.name||''}</td>
+<td>${a.exchange||''}</td>
+<td>${a.type||''}</td>
+<td>${a.sector||''}</td>
+<td>${formatNumber(a.market_cap)}</td>
+<td>${a.fii_pct||''}</td>
+<td>${a.dii_pct||''}</td>
+<td>${a.promoter_pct||''}</td>
+<td>${a.public_pct||''}</td>
+<td>${a.current_price||''}</td>
+<td>${a.rating||''}</td>
+<td>${a.tags||''}</td>
+<td>${a.notes||''}</td>
+<td><button onclick="del(event,${a.id})">X</button></td>
+</tr>`;
+ });
+}
+
+function sort(field){
+ asc = (currentSort===field) ? !asc : true;
+ currentSort = field;
+ let sorted=[...assets].sort((a,b)=>{
+  let v1=(a[field]||'').toString();
+  let v2=(b[field]||'').toString();
+  return asc ? v1.localeCompare(v2) : v2.localeCompare(v1);
+ });
+ render(sorted);
+}
+
+function refreshPrices(){
+ fetch('/api/refresh-prices',{method:'POST'})
+ .then(()=>setTimeout(load,1500));
+}
+
+function filterAssets(){
+ let q=search.value.toLowerCase();
+ render(assets.filter(a=>a.name.toLowerCase().includes(q)||a.symbol.toLowerCase().includes(q)));
+}
+
+function openAdd(){
+ editId=null; title.innerText="Add Asset";
+ f_symbol.value=''; f_name.value='';
+ f_exchange.value='NSE'; f_type.value='Stock';
+ f_sector.value=''; f_market_cap.value=''; f_price.value='';
+ f_fii.value=''; f_dii.value=''; f_prom.value=''; f_pub.value='';
+ f_rating.value=''; f_tags.value=''; f_notes.value='';
+ modal.style.display='block';
+}
+
+function edit(id){
+ let a=assets.find(x=>x.id===id); editId=id;
+ f_symbol.value=a.symbol; f_name.value=a.name;
+ f_exchange.value=a.exchange; f_type.value=a.type;
+ f_sector.value=a.sector; f_market_cap.value=a.market_cap;
+ f_price.value=a.current_price;
+ f_fii.value=a.fii_pct; f_dii.value=a.dii_pct;
+ f_prom.value=a.promoter_pct; f_pub.value=a.public_pct;
+ f_rating.value=a.rating; f_tags.value=a.tags; f_notes.value=a.notes;
+ modal.style.display='block';
+}
+
+function save(){
+ let d={
+  symbol:f_symbol.value,name:f_name.value,exchange:f_exchange.value,type:f_type.value,
+  sector:f_sector.value,market_cap:f_market_cap.value,current_price:f_price.value,
+  fii_pct:f_fii.value,dii_pct:f_dii.value,
+  promoter_pct:f_prom.value,public_pct:f_pub.value,
+  rating:f_rating.value,tags:f_tags.value,notes:f_notes.value
+ };
+
+ if(editId){
+  fetch('/api/assets/'+editId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+ }else{
+  fetch('/api/assets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+ }
+
+ closeModal(); setTimeout(load,300);
+}
+
+function del(e,id){
+ e.stopPropagation();
+ if(confirm("Delete?")){
+  fetch('/api/assets/'+id,{method:'DELETE'}).then(()=>load());
+ }
+}
+
+function closeModal(){ modal.style.display='none'; }
+</script>
+
+</body>
+</html>

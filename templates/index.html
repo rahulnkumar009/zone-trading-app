@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading Zone Tracker</title>
+<style>
+  :root {
+    --bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;
+    --btn:#21262d;--btn-hover:#30363d;--red:#da3633;--orange:#d29922;--yellow:#7a5c00;--green:#238636;
+    --row-red:rgba(218,54,51,0.18);--row-org:rgba(210,153,34,0.18);--row-yel:rgba(122,92,0,0.20);--row-grey:rgba(139,148,158,0.08);
+    --row-green:rgba(35,134,54,0.18);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+  .header{background:var(--panel);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+  .header h1{font-size:16px;font-weight:600;color:var(--accent);letter-spacing:.5px}
+  .header-right{display:flex;align-items:center;gap:12px}
+  .refresh-info{color:var(--muted);font-size:11px}
+  .alert-banner{background:#3d1f1f;border:1px solid var(--red);color:#ff6b6b;padding:10px 20px;display:none;align-items:center;justify-content:space-between;font-size:13px;font-weight:500}
+  .alert-banner.show{display:flex}
+  .commodity-panel{background:var(--panel);border-bottom:1px solid var(--border);padding:12px 20px}
+  .commodity-panel h3{font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:1px;margin-bottom:10px}
+  .commodity-inputs{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+  .commodity-field{display:flex;flex-direction:column;gap:4px}
+  .commodity-field label{font-size:11px;color:var(--muted)}
+  .commodity-field input{background:var(--btn);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:4px;width:100px;font-size:13px}
+  .commodity-field input:focus{outline:none;border-color:var(--accent)}
+  .toolbar{padding:12px 20px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
+  .btn{background:var(--btn);border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500;transition:background .15s;white-space:nowrap}
+  .btn:hover{background:var(--btn-hover)}
+  .btn-primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  .btn-primary:hover{background:#388bfd}
+  .btn-danger{background:transparent;border-color:var(--red);color:var(--red)}
+  .btn-danger:hover{background:var(--row-red)}
+  .btn-sm{padding:3px 8px;font-size:11px}
+  .table-wrap{overflow-x:auto;padding:0 0 40px 0}
+  table{width:100%;border-collapse:collapse;min-width:1100px}
+  th{background:var(--panel);color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;padding:8px 10px;border-bottom:2px solid var(--border);text-align:left;white-space:nowrap}
+  td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+    tr:hover td{background:rgba(255,255,255,0.03)}
+  tr.alert-today td{background:var(--row-green)!important}
+  tr.alert-tomorrow td{background:var(--row-org)!important}
+  tr.alert-week td{background:var(--row-yel)!important}
+  tr.alert-notready td{background:var(--row-grey)!important}
+  .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
+  .badge-today{background:var(--green);color:#fff;animation:pulse 1.5s infinite}
+  .badge-tomorrow{background:var(--orange);color:#fff}
+  .badge-week{background:var(--yellow);color:#fff}
+  .badge-notready{background:#30363d;color:var(--muted)}
+  .badge-default{background:#21262d;color:var(--muted)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+  .chip{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600}
+  .chip-dz,.chip-pd,.chip-gu{background:rgba(35,134,54,.25);color:#3fb950}
+  .chip-sz,.chip-ps,.chip-gd{background:rgba(218,54,51,.25);color:#f85149}
+  .price-cell{font-family:'SF Mono','Consolas',monospace;font-size:12px}
+  .price-up{color:#3fb950}.price-down{color:#f85149}.fetching{color:var(--muted);font-style:italic}
+  .rr-good{color:#3fb950;font-weight:600}.rr-ok{color:var(--orange);font-weight:600}.rr-bad{color:var(--red);font-weight:600}
+  .order-916{color:#58a6ff;font-weight:600;font-size:11px}.order-amo{color:var(--orange);font-size:11px}.order-wait{color:var(--muted);font-size:11px}
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;align-items:center;justify-content:center}
+  .modal-overlay.show{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--border);border-radius:10px;width:680px;max-width:95vw;max-height:90vh;overflow-y:auto;padding:24px}
+  .modal h2{font-size:15px;margin-bottom:18px;color:var(--accent)}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .form-grid .full{grid-column:1/-1}
+  .form-group{display:flex;flex-direction:column;gap:5px}
+  .form-group label{font-size:11px;color:var(--muted);font-weight:500}
+  .form-group input,.form-group select,.form-group textarea{background:var(--btn);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:6px;font-size:13px;width:100%}
+  .form-group input:focus,.form-group select:focus{outline:none;border-color:var(--accent)}
+  .form-group textarea{resize:vertical;min-height:60px}
+  .form-group select option{background:#1c2128}
+  .modal-footer{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+  .autocomplete-wrap{position:relative}
+  .autocomplete-dropdown{display:none;position:absolute;top:100%;left:0;right:0;background:#1c2128;border:1px solid var(--accent);border-radius:0 0 6px 6px;z-index:300;max-height:220px;overflow-y:auto}
+  .ac-item{padding:8px 12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border)}
+  .ac-item:last-child{border-bottom:none}
+  .ac-item:hover{background:rgba(88,166,255,.1)}
+  .ac-name{font-size:12px}
+  .ac-sym{font-size:11px;color:var(--accent);font-family:monospace;background:rgba(88,166,255,.1);padding:1px 5px;border-radius:3px}
+  .toggle-row{display:flex;align-items:center;gap:10px;padding:6px 0}
+  .toggle-row label{font-size:12px;color:var(--text);cursor:pointer}
+  input[type=checkbox]{width:16px;height:16px;cursor:pointer;accent-color:var(--accent);}
+    input[readonly]{color:var(--muted);cursor:not-allowed}
+  .empty-state{text-align:center;padding:60px 20px;color:var(--muted)}
+  .empty-state .big{font-size:40px;margin-bottom:12px}
+  .settings-section{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px 20px;margin-bottom:16px}
+  .settings-heading{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:14px;font-weight:600}
+  .buf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+  .buf-item{display:flex;flex-direction:column;gap:4px}
+  .buf-item label{font-size:11px;color:var(--muted)}
+  .buf-item input{background:var(--btn);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:4px;font-size:12px;width:100%}
+  .buf-item input:focus{outline:none;border-color:var(--accent)}
+  .derived-box{background:rgba(88,166,255,0.06);border:1px solid rgba(88,166,255,0.2);border-radius:6px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px}
+  .derived-item label{font-size:10px;color:var(--muted);display:block;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px}
+  .derived-item span{font-size:13px;font-weight:600;color:var(--accent);font-family:monospace}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:var(--bg)}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+  <h1>🎯 Trading Zone Tracker</h1>
+  <div class="header-right">
+    <span class="refresh-info" id="refresh-info">Prices: loading...</span>
+    <button class="btn" onclick="showTab('settings')">⚙ Settings</button>
+    <button class="btn" onclick="showTab('tracker')">📊 Tracker</button>
+    <button class="btn" onclick="showTab('tracker'); manualRefresh()">⟳ Refresh Prices</button>
+    <button class="btn" onclick="openAssets()">📋 Assets</button>
+  </div>
+</div>
+
+<!-- 🔴 IMPORTANT: tracker starts -->
+<div id="tab-tracker">
+
+<div class="alert-banner" id="alert-banner">
+  <span id="alert-text">🚨 Zone alert!</span>
+  <button class="btn btn-sm" onclick="dismissAlert()">Dismiss</button>
+</div>
+<!-- 🔴 FIX: tab-settings MOVED OUTSIDE tracker -->
+</div> <!-- CLOSE tab-tracker FIRST -->
+
+<div id="tab-settings" style="display:none; padding:20px;">
+  <h2 style="color:#58a6ff;">Settings</h2>
+
+  <button class="btn" onclick="showTab('tracker')">⬅ Back to Tracker</button>
+
+  <p style="margin-top:15px;">Settings panel coming soon...</p>
+</div>
+
+<!-- 🔴 REOPEN tracker (this keeps layout intact) -->
+<div id="tab-tracker">
+
+<div class="commodity-panel">
+  <h3>Commodity Prices — Manual Update</h3>
+  <div class="commodity-inputs">
+    <div class="commodity-field"><label>Crude (₹)</label><input type="number" id="cp-Crude" step="0.01"></div>
+    <div class="commodity-field"><label>Natural Gas (₹)</label><input type="number" id="cp-Natural Gas" step="0.01"></div>
+    <div class="commodity-field"><label>Aluminium (₹)</label><input type="number" id="cp-Aluminium" step="0.01"></div>
+    <div class="commodity-field"><label>Zinc (₹)</label><input type="number" id="cp-Zinc" step="0.01"></div>
+    <div class="commodity-field"><label>Copper (₹)</label><input type="number" id="cp-Copper" step="0.01"></div>
+    <button class="btn btn-primary" onclick="saveCommodityPrices()">✓ Update</button>
+  </div>
+</div>
+
+<div class="toolbar">
+  <button class="btn btn-primary" onclick="openModal()">+ Add Zone</button>
+  <span id="zone-count"></span>
+</div>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Alert</th>
+<th>Order</th>
+<th>Status</th>
+<th>Company</th>
+<th>Sector</th>
+<th>Type</th>
+<th>Duration</th>
+<th>Capital</th>
+<th>Qty</th>
+<th>Entry</th>
+<th>Target</th>
+<th>Final SL</th>
+<th>Date Formed</th>
+<th>R:R</th>
+<th>DATR</th>
+<th>Curr Price</th>
+<th>Buffer</th>
+<th>Raw SL</th>
+<th>Remarks</th>
+<th></th>
+</tr>
+</thead>
+<tbody id="zones-body"></tbody>
+</table>
+</div>
+</div> <!-- CLOSE tab-tracker -->
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModalOutside(event)">
+<div class="modal">
+<div class="form-grid">
+
+  <div class="form-group full">
+    <label>Company Name</label>
+    <div class="autocomplete-wrap">
+      <input type="text" id="company_name" placeholder="Select company..." readonly onclick="loadAssetDropdown();document.getElementById('ac-dropdown').style.display='block';">
+      <div class="autocomplete-dropdown" id="ac-dropdown"></div>
+    </div>
+  </div>
+
+  <div class="form-group">
+    <label>NSE Symbol</label>
+    <input type="text" id="symbol">
+  </div>
+
+  <div class="form-group">
+    <label>Entry Price ₹</label>
+    <input type="number" id="entry_price">
+  </div>
+
+  <div class="form-group">
+    <label>Stop Loss ₹</label>
+    <input type="number" id="sl_price">
+  </div>
+
+  <div class="form-group">
+    <label>Target Price ₹</label>
+    <input type="number" id="target_price">
+  </div>
+    <div class="form-group">
+    <label>Duration</label>
+    <select id="duration">
+      <option value="">Select</option>
+      <option>W</option>
+      <option>D</option>
+      <option>4H</option>
+      <option>3H</option>
+      <option>2H</option>
+      <option>1H</option>
+      <option>125Min</option>
+      <option>75Min</option>
+      <option>45Min</option>
+      <option>30Min</option>
+      <option>25Min</option>
+      <option>15Min</option>
+      <option>10Min</option>
+      <option>5Min</option>
+      <option>3Min</option>
+      <option>1Min</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label>Zone Type</label>
+    <select id="zone_type">
+      <option value="">Select</option>
+      <option>DZ</option>
+      <option>SZ</option>
+      <option>PS</option>
+      <option>PD</option>
+      <option>GU</option>
+      <option>GD</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label>DATR ₹</label>
+    <input type="number" id="datr">
+  </div>
+
+  <div class="form-group">
+    <label>Capital ₹</label>
+    <input type="number" id="capital">
+  </div>
+
+  <div class="form-group">
+    <label>Formation Date</label>
+    <input type="date" id="formation_date">
+  </div>
+    <div class="form-group">
+    <label>Status</label>
+    <select id="status">
+      <option value="">Select</option>
+      <option>Active</option>
+      <option>Near Zone</option>
+      <option>Confirm Entry</option>
+      <option>Running</option>
+      <option>Stop Loss</option>
+      <option>Target</option>
+      <option>Once More</option>
+    </select>
+  </div>
+
+  <div class="form-group full">
+    <label>Remarks</label>
+    <textarea id="remarks"></textarea>
+  </div>
+
+  <div class="modal-footer">
+    <button class="btn" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-primary" onclick="saveZone()">Save Zone</button>
+  </div>
+
+</div> <!-- form-grid -->
+</div> <!-- modal -->
+</div> <!-- overlay -->
+
+<script>
+
+let editId = null;
+
+// 🚨 FIX ADDED (was missing → caused blank issues if called)
+function dismissAlert(){
+  document.getElementById('alert-banner').classList.remove('show');
+}
+function calculateAlert(currPrice, entry, datr){
+  if(currPrice === '-' || !entry || datr === '-' || datr === 0){
+    return {label:"-", className:""};
+  }
+
+  const diff = Math.abs(currPrice - entry);
+  const ratio = diff / datr;
+
+  if(ratio < 1){
+    return {label:"TODAY", className:"badge-today alert-today"};
+  }
+  else if(ratio < 2){
+    return {label:"TOMORROW", className:"badge-tomorrow alert-tomorrow"};
+  }
+  else if(ratio <= 5){
+    return {label:"THIS WEEK", className:"badge-week alert-week"};
+  }
+  else{
+    return {label:"LATER", className:"badge-default"};
+  }
+}
+
+function calculateOrder(currPrice, entry){
+  if(currPrice === '-' || !entry){
+    return "-";
+  }
+
+  const diff = Math.abs(currPrice - entry);
+
+  if(diff < (entry * 0.01)){
+    return "9:16 Order";
+  }
+
+  return "AMO/PMO";
+}
+
+function calculateBuffer(datr, duration){
+  const bufferMap = {
+    "W":0.10,"D":0.10,"4H":0.10,"3H":0.10,"2H":0.10,"1H":0.10,"125Min":0.10,"75Min":0.10,
+    "45Min":0.05,"30Min":0.05,"25Min":0.05,"15Min":0.05,"10Min":0.05,"5Min":0.05,"3Min":0.05,"1Min":0.05
+  };
+
+  if(!datr || !duration) return 0;
+
+  const pct = bufferMap[duration] || 0;
+  return datr * pct;
+}
+function calculateFinalSL(sl, duration, zoneType, datr){
+  if(!sl || !duration || !zoneType) return 0;
+
+  const buffer = calculateBuffer(datr, duration);
+  const slNum = Number(sl);
+
+  if(['DZ','PD','GU'].includes(zoneType)){
+    return slNum - buffer;
+  }
+
+  if(['SZ','PS','GD'].includes(zoneType)){
+    return slNum + buffer;
+  }
+
+  return 0;
+}
+
+function calculateTarget(entry, finalSL, zoneType, manualTarget){
+  if(manualTarget) return manualTarget;
+
+  if(!entry || !finalSL || !zoneType) return "-";
+
+  const risk = Math.abs(entry - finalSL);
+
+  if(['DZ','PD','GU'].includes(zoneType)){
+    return (Number(entry) + (5 * risk)).toFixed(2);
+  }
+
+  if(['SZ','PS','GD'].includes(zoneType)){
+    return (Number(entry) - (5 * risk)).toFixed(2);
+  }
+
+  return "-";
+}
+
+function calculateRR(entry, target, finalSL){
+  if(!entry || !target || !finalSL) return "-";
+
+  const reward = Math.abs(target - entry);
+  const risk = Math.abs(entry - finalSL);
+
+  if(risk === 0) return "-";
+
+  return (reward / risk).toFixed(2);
+}
+
+function calculateQty(capital, entry, finalSL){
+  if(!capital || !entry || !finalSL) return "-";
+
+  const risk = Math.abs(entry - finalSL);
+  if(risk === 0) return "-";
+
+  return Math.floor(capital / risk);
+}
+function calculateOnlyAfter(formationDate, duration){
+  if(!formationDate || !duration) return "-";
+
+  const map = {
+    "W":180,"D":30,
+    "4H":7,"3H":7,"2H":7,"125Min":7,
+    "1H":3,"75Min":3,"45Min":3,
+    "30Min":1,"25Min":1,"15Min":1,"10Min":1,
+    "5Min":0,"3Min":0,"1Min":0
+  };
+
+  const days = map[duration];
+  if(days === undefined) return "-";
+
+  const formed = new Date(formationDate);
+  const today = new Date();
+
+  const isSevenDay = ["4H","3H","2H","125Min"].includes(duration);
+
+  if(isSevenDay){
+    const formedWeek = getWeekNumber(formed);
+    const todayWeek = getWeekNumber(today);
+
+    if(formedWeek !== todayWeek){
+      return "MATURE";
+    }
+  }
+
+  const d = new Date(formed);
+  d.setDate(d.getDate() + days);
+
+  return d.toISOString().split('T')[0];
+}
+
+function getWeekNumber(d){
+  const date = new Date(d);
+  date.setHours(0,0,0,0);
+  date.setDate(date.getDate() + 3 - (date.getDay() + 6) % 7);
+  const week1 = new Date(date.getFullYear(),0,4);
+  return 1 + Math.round(((date - week1) / 86400000 - 3 + (week1.getDay()+6)%7) / 7);
+}
+
+function formatDate(d){
+  if(!d) return "-";
+  const parts = d.split("-");
+  if(parts.length !== 3) return d;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+// close dropdown
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.autocomplete-wrap')){
+    const dd = document.getElementById('ac-dropdown');
+    if(dd) dd.style.display = 'none';
+  }
+});
+
+// ── Asset dropdown ────────────────────────────────
+function loadAssetDropdown() {
+  fetch('/api/assets')
+    .then(r => r.json())
+    .then(data => {
+      const dd = document.getElementById('ac-dropdown');
+
+      dd.innerHTML = data.map(a => `
+        <div class="ac-item" onclick="selectAsset('${(a.name||'').replace(/'/g,"\\'")}', '${a.symbol || ''}')">
+          <span class="ac-name">${a.name}</span>
+          <span class="ac-sym">${a.symbol || ''}</span>
+        </div>
+      `).join('');
+    });
+}
+
+function selectAsset(name, symbol) {
+  document.getElementById('company_name').value = name;
+  document.getElementById('symbol').value = symbol || '';
+  document.getElementById('ac-dropdown').style.display = 'none';
+}
+
+// MODAL
+function openModal(reset=true){
+  if(reset){
+    editId = null;
+
+    document.getElementById('company_name').value = '';
+    document.getElementById('symbol').value = '';
+    document.getElementById('entry_price').value = '';
+    document.getElementById('sl_price').value = '';
+    document.getElementById('target_price').value = '';
+    document.getElementById('datr').value = '';
+    document.getElementById('capital').value = '';
+    document.getElementById('formation_date').value = '';
+    document.getElementById('status').value = '';
+    document.getElementById('remarks').value = '';
+  }
+
+  document.getElementById('modal-overlay').classList.add('show');
+}
+function closeModal(){
+  document.getElementById('modal-overlay').classList.remove('show');
+}
+
+function closeModalOutside(e){
+  if(e.target === document.getElementById('modal-overlay')){
+    closeModal();
+  }
+}
+
+// SAVE
+function saveZone(){
+
+  const data = {
+    company_name: document.getElementById('company_name').value,
+    symbol: document.getElementById('symbol').value,
+    zone_type: document.getElementById('zone_type').value,
+    entry_price: document.getElementById('entry_price').value,
+    sl_price: document.getElementById('sl_price').value,
+    target_price: document.getElementById('target_price').value,
+    duration: document.getElementById('duration').value,
+    datr: document.getElementById('datr').value,
+    capital: document.getElementById('capital').value,
+    formation_date: document.getElementById('formation_date').value,
+    status: document.getElementById('status').value,
+    remarks: document.getElementById('remarks').value
+  };
+
+  if(!data.company_name || data.company_name.trim()===''){
+    alert("❌ Company is mandatory");
+    return;
+  }
+
+  if(!data.entry_price || Number(data.entry_price)<=0){
+    alert("❌ Entry must be greater than 0");
+    return;
+  }
+
+  if(!data.zone_type){
+    alert("❌ Select Zone Type");
+    return;
+  }
+
+  if(!data.sl_price || Number(data.sl_price)<=0){
+    alert("❌ SL must be greater than 0");
+    return;
+  }
+
+  if(!data.datr || Number(data.datr)<=0){
+    alert("❌ DATR must be > 0");
+    return;
+  }
+    if(!data.capital || Number(data.capital)<=0){
+    alert("❌ Capital must be greater than 0");
+    return;
+  }
+
+  // DEMAND validation
+  if(['DZ','PD','GU'].includes(data.zone_type)){
+    if(Number(data.sl_price) >= Number(data.entry_price)){
+      alert("❌ For DZ/PD/GU → SL must be BELOW Entry");
+      return;
+    }
+  }
+
+  // SUPPLY validation
+  if(['SZ','PS','GD'].includes(data.zone_type)){
+    if(Number(data.sl_price) <= Number(data.entry_price)){
+      alert("❌ For SZ/PS/GD → SL must be ABOVE Entry");
+      return;
+    }
+  }
+
+  if(editId){
+    fetch('/api/zones/' + editId, {
+      method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(data)
+    }).then(()=>{
+      editId = null;
+      closeModal();
+      location.reload();
+    });
+  } else {
+    fetch('/api/zones', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(data)
+    }).then(()=>{
+      closeModal();
+      location.reload();
+    });
+  }
+}
+
+
+// EDIT
+function editZone(id){
+  fetch('/api/zones')
+    .then(r=>r.json())
+    .then(data=>{
+      const z = data.find(x => x.id === id);
+      if(!z) return;
+
+      editId = id;
+
+      document.getElementById('company_name').value = z.company_name || '';
+      document.getElementById('symbol').value = z.symbol || '';
+      document.getElementById('zone_type').value = z.zone_type || '';
+      document.getElementById('entry_price').value = z.entry_price || '';
+      document.getElementById('sl_price').value = z.sl_price || '';
+      document.getElementById('target_price').value = z.target_price || '';
+      document.getElementById('duration').value = z.duration || '';
+      document.getElementById('datr').value = z.datr || '';
+      document.getElementById('capital').value = z.capital || '';
+      document.getElementById('formation_date').value = z.formation_date || '';
+      document.getElementById('status').value = z.status || '';
+      document.getElementById('remarks').value = z.remarks || '';
+
+      openModal(false);
+    });
+}
+
+function openAssets(){
+  window.location.href = '/assets';
+}
+
+
+// LOAD TABLE
+function loadZones(){
+
+  Promise.all([
+    fetch('/api/zones').then(r=>r.json()),
+    fetch('/api/assets').then(r=>r.json())
+  ])
+    .then(([zones, assets])=>{
+
+    const assetMap = {};
+    assets.forEach(a=>{
+      assetMap[(a.symbol || '').trim()] = a;
+    });
+
+    const tbody = document.getElementById('zones-body');
+    tbody.innerHTML = '';
+
+    zones.forEach(z=>{
+
+      const asset = assetMap[(z.symbol || '').trim()];
+
+      const currPrice = (asset && asset.current_price !== undefined && asset.current_price !== null)
+        ? Number(asset.current_price)
+        : '-';
+
+      const sector = asset && asset.sector ? asset.sector : '';
+
+      const finalSL = Number(calculateFinalSL(z.sl_price, z.duration, z.zone_type, z.datr));
+
+      const targetRaw = calculateTarget(z.entry_price, finalSL, z.zone_type, z.target_price);
+      const target = targetRaw === "-" ? "-" : Number(targetRaw);
+
+      const rr = calculateRR(z.entry_price, target, finalSL);
+
+      const datr = z.datr ? Number(z.datr) : "-";
+
+      const buffer = calculateBuffer(z.datr, z.duration);
+
+      // ZONE TOUCH
+      let zoneTouched = false;
+
+      if(currPrice !== '-' && datr !== "-" && buffer > 0){
+
+        if(['DZ','PD','GU'].includes(z.zone_type)){
+          if(currPrice <= (z.entry_price + buffer)) zoneTouched = true;
+        }
+
+        if(['SZ','PS','GD'].includes(z.zone_type)){
+          if(currPrice >= (z.entry_price - buffer)) zoneTouched = true;
+        }
+      }
+
+      // ALERT → always based on distance
+      let alertObj = {label:"-", className:""};
+      if(currPrice !== '-' && datr !== "-"){
+        alertObj = calculateAlert(currPrice, z.entry_price, datr);
+      }
+
+      // ORDER → always based on proximity
+      let order = "-";
+      if(currPrice !== '-'){
+        order = calculateOrder(currPrice, z.entry_price);
+      }
+
+      const onlyAfter = calculateOnlyAfter(z.formation_date, z.duration);
+
+      let statusDisplay = z.status || '-';
+
+      const today = new Date().toISOString().split('T')[0];
+
+      let isMature = true;
+
+      if(onlyAfter !== "MATURE" && onlyAfter !== "-" && new Date(onlyAfter) > new Date(today)){
+        isMature = false;
+      }
+
+      const manualLock = ["Once More"];
+
+      if(!manualLock.includes(z.status)){
+
+        if(currPrice !== '-' && finalSL && target && isMature){
+
+          const isDemand = ['DZ','PD','GU'].includes(z.zone_type);
+          const isSupply = ['SZ','PS','GD'].includes(z.zone_type);
+
+          const entryCrossed =
+            (isDemand && currPrice <= z.entry_price) ||
+            (isSupply && currPrice >= z.entry_price);
+
+          // 🔥 1. ENTRY CROSSED → trade active
+          if(entryCrossed){
+
+            if(isDemand){
+              if(currPrice <= finalSL) statusDisplay = "Stop Loss";
+              else if(currPrice >= target) statusDisplay = "Target";
+              else statusDisplay = "Running";
+            }
+
+            if(isSupply){
+              if(currPrice >= finalSL) statusDisplay = "Stop Loss";
+              else if(currPrice <= target) statusDisplay = "Target";
+              else statusDisplay = "Running";
+            }
+          }
+         // 🔥 2. NEAR ZONE (buffer touch but NOT crossed)
+        else if(zoneTouched){
+          statusDisplay = "Near Zone";
+        }
+        // 🔥 3. DEFAULT
+        else{
+          statusDisplay = z.status || "Active";
+        }
+    
+      }
+    }
+
+      if(!isMature){
+        statusDisplay = "Not Mature";
+      }
+            tbody.innerHTML += `
+        <tr class="${alertObj.className.split(' ')[1] || ''}" onclick="editZone(${z.id})">
+          <td><span class="badge ${alertObj.className.split(' ')[0]}">${alertObj.label}</span></td>
+          <td>${order}</td>
+          <td>${statusDisplay}</td>
+          <td>${z.company_name || '-'}</td>
+          <td>${sector || '-'}</td>
+          <td>${z.zone_type || '-'}</td>
+          <td>${z.duration || ''}</td>
+          <td>${z.capital ? Number(z.capital).toFixed(0) : "-"}</td>
+          <td>${calculateQty(z.capital, z.entry_price, finalSL)}</td>
+          <td>${z.entry_price || ''}</td>
+          <td>${target !== "-" ? Number(target).toFixed(2) : "-"}</td>
+          <td>${finalSL ? finalSL.toFixed(2) : "-"}</td>
+          <td>${formatDate(z.formation_date)}</td>
+          <td>${rr === "-" ? "-" : rr + " R"}</td>
+          <td>${datr}</td>
+          <td>${currPrice}</td>
+          <td>${buffer ? buffer.toFixed(2) : "-"}</td>
+          <td>${z.sl_price || ''}</td>
+          <td>${z.remarks || ''}</td>
+          <td></td>
+        </tr>
+      `;
+    });
+
+  });
+}
+
+// INIT
+window.onload = function(){
+  loadZones();
+};
+
+function showTab(tab){
+  const tracker = document.getElementById('tab-tracker');
+  const settings = document.getElementById('tab-settings');
+
+  if(tab === 'settings'){
+    tracker.style.display = 'none';
+    settings.style.display = 'block';
+  } else {
+    tracker.style.display = 'block';
+    settings.style.display = 'none';
+  }
+}
+
+function manualRefresh(){
+  fetch('/api/refresh-prices', { method:'POST' })
+    .then(()=> location.reload())
+    .catch(()=> alert("Refresh failed"));
+}
+
+</script>
+
+</body>
+</html>
